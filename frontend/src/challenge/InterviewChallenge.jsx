@@ -1,5 +1,5 @@
 import "react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useApi } from "../utils/Api";
 import { ChecklistIcon, LightbulbIcon, ZapIcon } from "../ExtraComponents/icons";
 
@@ -37,10 +37,15 @@ export function InterviewChallenge({challenge, showExplanation = false, topic, n
   const [shouldShowExplanation, setShouldShowExplanation] = useState(showExplanation);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [startTime] = useState(Date.now());
+  const [startTime, setStartTime] = useState(null);
 
   // the option should be string,
   const options = typeof challenge.options === "string" ? JSON.parse(challenge.options) : challenge.options;
+
+  // Set start time when component mounts or challenge changes
+  useEffect(() => {
+    setStartTime(Date.now());
+  }, [challenge.id]);
 
   const handleOptionSelect = async (optionIndex) => {
     if (selectedOption !== null || submitting || submitted) {
@@ -51,8 +56,8 @@ export function InterviewChallenge({challenge, showExplanation = false, topic, n
       setSubmitting(true);
       onSelectOption(optionIndex);
       
-      // Calculate time taken
-      const timeTaken = Math.round((Date.now() - startTime) / 1000);
+      // Calculate time taken with proper start time
+      const timeTaken = startTime ? Math.round((Date.now() - startTime) / 1000) : 0;
       
       // Submit answer to backend
       console.log('Submitting interview answer:', {

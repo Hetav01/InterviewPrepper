@@ -675,6 +675,23 @@ async def submit_scenario_answer(
                 detail="Scenario not found"
             )
         
+        # Validate question_index against actual number of questions
+        try:
+            questions = json.loads(scenario.questions)
+            if not isinstance(questions, list):
+                raise ValueError("Invalid questions format")
+            
+            if answer_request.question_index < 0 or answer_request.question_index >= len(questions):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Invalid question_index {answer_request.question_index}. Scenario has {len(questions)} questions (0-{len(questions)-1})"
+                )
+        except (json.JSONDecodeError, ValueError) as e:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Invalid scenario data format: {str(e)}"
+            )
+        
         # Save user answer to database
         answer = save_scenario_answer(
             db, 

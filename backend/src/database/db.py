@@ -88,18 +88,38 @@ def create_challenge_quota(db: Session, user_id: str, challenge_type: str):
 def reset_quota_if_needed(db: Session, quota: models.ChallengeQuota):
     """
     Reset quota to full (10) at midnight (12:00:00am) every day, regardless of last usage.
+    Uses atomic update to prevent race conditions.
     """
     if not quota:
         raise ValueError("quota cannot be None")
     now = datetime.now()
     today_midnight = datetime.combine(now.date(), dt_time.min)
+    
+    # Use atomic update to prevent race conditions
     if quota.last_reset_date < today_midnight:
         try:
-            quota.quota_remaining = 10
-            quota.last_reset_date = today_midnight
-            db.commit()
-            db.refresh(quota)
-            logger.info(f"Midnight quota reset for user {quota.user_id}, type {quota.challenge_type}")
+            # Atomic update using SQLAlchemy's update() method
+            from sqlalchemy import update
+            result = db.execute(
+                update(models.ChallengeQuota)
+                .where(
+                    models.ChallengeQuota.id == quota.id,
+                    models.ChallengeQuota.last_reset_date < today_midnight
+                )
+                .values(
+                    quota_remaining=10,
+                    last_reset_date=today_midnight
+                )
+            )
+            
+            if result.rowcount > 0:
+                # Refresh the quota object to get updated values
+                db.refresh(quota)
+                logger.info(f"Midnight quota reset for user {quota.user_id}, type {quota.challenge_type}")
+            else:
+                # Another thread already reset the quota, just refresh
+                db.refresh(quota)
+                
         except SQLAlchemyError as e:
             db.rollback()
             logger.error(f"Failed to reset quota for user {quota.user_id}: {str(e)}")
